@@ -92,7 +92,11 @@ async function run() {
   });
   await waitForServer();
 
-  const browser = await chromium.launch(CHROMIUM ? { executablePath: CHROMIUM } : {});
+  // 水面は WebGL2 で描く。GPU の無い機械でも描けるように、ソフトの描き手を許す
+  const browser = await chromium.launch({
+    args: ['--enable-unsafe-swiftshader'],
+    ...(CHROMIUM ? { executablePath: CHROMIUM } : {})
+  });
   const errors = [];
 
   try {
@@ -130,22 +134,85 @@ async function run() {
     ok(/^#[0-9a-f]{6}$/i.test(bar.theme), `帯の色 (theme-color) が決めてある (${bar.theme})`);
 
     // ------------------------------------------------ ここにアプリごとの確認を足す
-    section('アプリの操作');
-    if (!(await phone.locator('#btnAction').count())) {
-      skip('雛形のボタンが無い (アーティファクトから取り込んだ)。アプリに合わせた確認をここに書く');
-    } else {
-    await phone.locator('#btnAction').tap();
-    await phone.waitForTimeout(120);
-    const after = await phone.evaluate(() => ({
-      count: window.__app.state().count,
-      shown: document.getElementById('result').textContent
-    }));
-    ok(after.count === 1 && after.shown !== '—', `ボタンを押すと結果が出る (${after.shown})`);
+    section('しずくオセロ (iPhone 16 Plus の幅 430pt)');
+    const plusCtx = await browser.newContext({
+      viewport: { width: 430, height: 932 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true
+    });
+    const plus = await plusCtx.newPage();
+    plus.on('pageerror', (e) => errors.push('430pt: ' + e.message));
+    plus.on('console', (m) => { if (m.type() === 'error') errors.push('430pt: ' + m.text()); });
+    await plus.goto(URL, { waitUntil: 'load' });
+    await plus.waitForFunction(() => window.__app && window.__app.state().scene === 'title');
+    ok(true, 'タイトル画面が出る');
 
-    // 押した直後に表示が飛ばないか (CSS アニメーションの上書き事故よけ)
-    const jump = await measureJump(phone, '#result', 'document.getElementById("btnAction").click()');
-    ok(jump < 12, `押した直後に表示が飛ばない (最大ずれ ${jump}px)`);
-    }
+    // 水面 (WebGL2 の流体) が動いているか。ブラウザ側に WebGL2 が無い環境では見られない
+    const hasGL2 = await plus.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    if (!hasGL2) skip('このブラウザには WebGL2 が無いので、水面は見られない');
+    else ok(await plus.evaluate(() => window.__app.state().fluid), '水面 (流体) が動いている');
+
+    // タイトルの盤とボタンが画面に収まっている
+    const tfit = await plus.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      return { card: r('tCard'), pvp: r('tPvp'), h: innerHeight };
+    });
+    ok(tfit.card.width > 200 && tfit.pvp.bottom <= tfit.h,
+      `タイトルの盤とボタンが画面に収まる (盤 ${Math.round(tfit.card.width)}px・ボタンの下 ${Math.round(tfit.pvp.bottom)}/${tfit.h})`);
+
+    // 設定で盤をかえる
+    await plus.locator('#tSet').tap();
+    await plus.locator('#segTheme button[data-v="green"]').tap();
+    ok(await plus.evaluate(() => window.__app.state().theme === 'green'), '設定で「みどり」の盤にかえられる');
+    await plus.locator('#segTheme button[data-v="sumi"]').tap();
+    await plus.locator('#bClose').tap();
+    ok(await plus.evaluate(() => window.__app.state().theme === 'sumi'), '「水墨」の盤にもどせる');
+
+    // コンピュータと対局をはじめる
+    await plus.locator('#tCpu').tap();
+    await plus.waitForFunction(() => {
+      const s = window.__app.state();
+      return s.scene === 'game' && !s.busy && s.turn === 1 && s.shown.filter((v) => v >= 0).length === 4;
+    }, null, { timeout: 8000 });
+    const start = await plus.evaluate(() => ({
+      nB: document.getElementById('nB').textContent, nW: document.getElementById('nW').textContent,
+      b: window.__app.board(), h: innerHeight, w: innerWidth
+    }));
+    ok(start.nB === '2' && start.nW === '2', `はじめに 4 つのしずくが落ちて 2 対 2 (${start.nB} / ${start.nW})`);
+    ok(start.b.bx >= 0 && start.b.bx + start.b.bs <= start.w && start.b.by >= 0 && start.b.by + start.b.bs <= start.h,
+      `対局の盤が画面に収まる (${start.b.bs}px 角)`);
+
+    // 打てるマスを指でたたく → 黒が 4、そのあとコンピュータが打って自分の番に戻る
+    const move = await plus.evaluate(() => { const i = window.__app.moves(1)[0]; return { i, ...window.__app.cell(i) }; });
+    await plus.touchscreen.tap(move.x, move.y);
+    await plus.waitForFunction(() => document.getElementById('nB').textContent === '4', null, { timeout: 5000 })
+      .then(() => ok(true, 'たたいたマスにしずくが落ちて、はさんだ石が黒になる (4 / 1)'))
+      .catch(() => ok(false, 'たたいたマスにしずくが落ちて、はさんだ石が黒になる'));
+    await plus.waitForFunction(() => {
+      const s = window.__app.state();
+      return !s.busy && s.turn === 1 && s.shown.filter((v) => v >= 0).length === 6;
+    }, null, { timeout: 8000 })
+      .then(() => ok(true, 'コンピュータが打ち返して、あなたの番に戻る'))
+      .catch(() => ok(false, 'コンピュータが打ち返して、あなたの番に戻る'));
+
+    // 打てないマスをたたいても何も置かれない (水が揺れるだけ)
+    const empty = await plus.evaluate(() => {
+      const s = window.__app.state(), ok = new Set(window.__app.moves(1));
+      for (let i = 0; i < 64; i++) if (s.board[i] < 0 && !ok.has(i)) return { i, ...window.__app.cell(i) };
+      return null;
+    });
+    await plus.touchscreen.tap(empty.x, empty.y);
+    await plus.waitForTimeout(700);
+    ok(await plus.evaluate((i) => window.__app.state().board[i] < 0, empty.i), '打てないマスをたたいても置かれない');
+
+    // タイトルへもどる
+    await plus.locator('#bBack').tap();
+    ok(await plus.evaluate(() => window.__app.state().scene === 'title'), '← でタイトルへもどれる');
+    await plusCtx.close();
+
+    // ホーム画面に追加したときの名前とアイコン
+    const man = await phone.request.get(URL + 'manifest.json');
+    const manifest = man.ok() ? await man.json() : {};
+    ok(manifest.display === 'standalone' && (manifest.icons || []).some((i) => i.sizes === '512x512'),
+      `manifest.json がある (${manifest.short_name})`);
 
     // ------------------------------------------------ 明るい画面・暗い画面
     section('明るい画面と暗い画面');

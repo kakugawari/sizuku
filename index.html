@@ -1,42 +1,84 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>アプリの雛形</title>
-<meta name="description" content="ビルドなしで動くアプリの雛形">
-<meta name="theme-color" content="#151a2e">
-<!-- ホーム画面に追加して開いたとき、時計や電池の帯の下まで画面を描く。
-     無いと iOS は帯の下からページを始め、帯を theme-color の板で塗る (画面のいちばん上が別の色になる)。
-     上の安全域は styles.css の env(safe-area-inset-top) で空けてある。
-     iOS は追加したときの設定を覚えているので、前に追加したアイコンは作り直さないと変わらない -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>しずくオセロ</title>
+<meta name="description" content="水に溶ける、白と黒。しずくで遊ぶオセロ">
+<!-- 画面のいちばん上の色 (はじめに出るタイトル画面の地の色) -->
+<meta name="theme-color" content="#e9ebe7">
+<!-- ホーム画面から開いたとき、時計や電池の帯の下まで描く (上の余白は styles.css の env(safe-area-inset-top)) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="しずく">
+<link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+<div id="saucer"></div>
+<div id="frame"></div>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
 
-<div id="app">
-  <header id="topbar">
-    <h1 class="title">アプリの雛形</h1>
-    <div class="topbar-actions">
-      <button type="button" id="btnAction" class="btn btn-primary">ためす</button>
-    </div>
-  </header>
+<section id="titleScr">
+  <p class="en">WATER REVERSI</p>
+  <h1>しずく</h1>
+  <p class="tag">水に溶ける、白と黒。</p>
+  <div id="tCard"></div>
+  <div class="tBtns">
+    <button class="tMain" id="tCpu">はじめる</button>
+    <button class="tSub" id="tPvp">ふたりで対戦</button>
+    <div class="tLinks"><button id="tHow">あそびかた</button><span aria-hidden="true">・</span><button id="tSet">設定</button></div>
+  </div>
+</section>
 
-  <main id="stage">
-    <p class="lead">ここにアプリを作る。</p>
-    <p class="result" id="result">—</p>
-    <p class="note">
-      ロジックは <code>src/core.js</code> に、画面は <code>src/app.js</code> に書く。<br>
-      <code>npm test</code> でロジックを、<code>npm run test:ui</code> で画面を確かめる。
-    </p>
-  </main>
+<header>
+  <button class="icon" id="bBack" aria-label="タイトルへ">←</button>
+  <div class="score">
+    <div class="pill" id="pB"><span class="dot b"></span><b id="nB">0</b></div>
+    <div class="pill" id="pW"><span class="dot w"></span><b id="nW">0</b></div>
+  </div>
+  <div id="ratio"><div id="rA" style="width:50%"></div><div id="rB"></div><span id="rLa">50</span><span id="rLb">50</span></div>
+  <button class="icon" id="bMenu" aria-label="設定">⋯</button>
+</header>
+<div id="stage"></div>
+<footer>
+  <div id="msg"></div>
+  <div id="sub"></div>
+</footer>
+
+<div id="sheetBg" class="hide"></div>
+<div id="sheet" class="hide" data-p="set" role="dialog" aria-label="設定">
+  <div class="grip"></div>
+  <div id="pSet">
+    <h2>設定</h2>
+    <div class="srow"><span>盤</span>
+      <div class="seg" id="segTheme"><button data-v="sumi" class="on">水墨</button><button data-v="green">みどり</button><button data-v="cafe">カフェオレ</button></div></div>
+    <div class="srow"><span>ルール</span>
+      <div class="seg" id="segRule"><button data-v="normal" class="on">ふつう</button><button data-v="mix">まぜまぜ</button></div></div>
+    <div class="srow"><span>音</span>
+      <div class="seg" id="segSnd"><button data-v="on" class="on">あり</button><button data-v="off">なし</button></div></div>
+    <button class="btn wide" id="bNew">はじめから</button>
+  </div>
+  <div id="pHow">
+    <h2>あそびかた</h2>
+    <p>黒と白のしずくを、かわりばんこに盤へ落とします。相手の色を<b>はさむ</b>と、そのしずくは自分の色に溶けかわります。最後に多い色の勝ち。</p>
+    <p>同じ色がたてよこに並ぶと、<b>溶けあって</b>ひとつになります。</p>
+    <p>盤はなぞると<b>かき混ぜ</b>られます。自分の番にしっかり混ぜると「みずうらない」。水がうずを巻いて、いい手をそっと教えてくれます(1局3回)。</p>
+    <p><b>まぜまぜ</b>(設定のルール)では、はさんだマスに自分の色が6割だけ流れこみます。多い色がそのマスの持ち主。勝負は盤ぜんぶのインクの割合で決まります。</p>
+  </div>
+  <button class="btn wide" id="bClose">とじる</button>
 </div>
 
-<script src="./core.js"></script>
+<div id="result" aria-live="polite" class="vh"></div>
+<div id="endBtns">
+  <button class="again" id="bAgain">もう一局</button>
+  <button class="toT" id="bToT">タイトルへ</button>
+</div>
+
 <script src="./app.js"></script>
 </body>
 </html>

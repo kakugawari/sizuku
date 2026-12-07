@@ -1,5 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="アプリの雛形">
-  <rect width="512" height="512" rx="108" fill="#151a2e"/>
-  <rect x="96" y="96" width="200" height="200" rx="28" fill="#4cc9f0"/>
-  <rect x="216" y="216" width="200" height="200" rx="28" fill="#ffd166"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="しずくオセロ">
+  <defs>
+    <radialGradient id="water" cx="42%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#a3b5b2"/>
+      <stop offset="1" stop-color="#5c7578"/>
+    </radialGradient>
+    <radialGradient id="ink" cx="38%" cy="32%" r="70%">
+      <stop offset="0" stop-color="#5a554e"/>
+      <stop offset="0.6" stop-color="#1d1b18"/>
+      <stop offset="1" stop-color="#050505"/>
+    </radialGradient>
+    <radialGradient id="gofun" cx="38%" cy="32%" r="70%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.7" stop-color="#efece3"/>
+      <stop offset="1" stop-color="#c9c5ba"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="#f1f2ec"/>
+  <rect x="64" y="64" width="384" height="384" rx="26" fill="#2a2724"/>
+  <rect x="84" y="84" width="344" height="344" rx="6" fill="url(#water)"/>
+  <g stroke="#2e3838" stroke-opacity="0.4" stroke-width="3">
+    <line x1="256" y1="84" x2="256" y2="428"/>
+    <line x1="84" y1="256" x2="428" y2="256"/>
+  </g>
+  <circle cx="178" cy="334" r="62" fill="url(#ink)"/>
+  <circle cx="334" cy="334" r="62" fill="url(#gofun)"/>
+  <ellipse cx="334" cy="178" rx="62" ry="58" fill="url(#ink)"/>
+  <path d="M178 112 C 150 160 140 182 140 200 a38 38 0 0 0 76 0 C 216 182 206 160 178 112 Z" fill="url(#gofun)"/>
 </svg>
