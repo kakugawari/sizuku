@@ -319,9 +319,10 @@ function initFluid(){
 /* ================= 配置 ================= */
 function resize(){
   // 回転中などに大きさが一瞬 0 で来たら、前の大きさのままにする
-  if(!(innerWidth>=1&&innerHeight>=1)) return;
+  const RB=document.body.getBoundingClientRect(); // 根っこ (100vh) の大きさ。iOS のホーム画面では innerHeight が短く来る
+  if(!(RB.width>=1&&RB.height>=1)) return;
   DPR=Math.min(window.devicePixelRatio||1,2);
-  W=innerWidth; H=innerHeight;
+  W=RB.width; H=RB.height;
   ov.width=W*DPR; ov.height=H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
   const r=stage.getBoundingClientRect();
   const cup=thKey==='cafe', title=scene==='title';

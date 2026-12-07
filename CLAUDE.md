@@ -13,10 +13,15 @@ Claude のチャットで作ったアーティファクト「しずくオセロ�
 - 水面は WebGL2 の流体 (駒花火の水墨画エンジンを流用)。音は Web Audio で合成
 - 設定は localStorage (`shizuku-th` 盤・`shizuku-rule` ルール・`shizuku-snd` 音・`shizuku-mode`)
 - `window.__app` からテストが中をのぞく (`state()`・`cell(i)`・`moves(p)`・`board()`)
-- ホーム画面用: `manifest.json`・`sw.js` (中身を変えたら `CACHE` の番号を上げる。今は `shizuku-v1`)・
+- ホーム画面用: `manifest.json`・`sw.js` (中身を変えたら `CACHE` の番号を上げる。今は `shizuku-v2`)・
   `icon.svg` と同じ絵の `apple-touch-icon.png` (180)・`icon-192.png`・`icon-512.png`。
   `icon.svg` を描き替えたら `node make-icon.js apple-touch-icon.png:180 icon-192.png:192 icon-512.png:512`
 - 雛形の `core.js` / `core.test.js` は使わないので消した (オセロの決まりは app.js の中にある)
+- アーティファクトを取り込み直したら付け直すもの: `styles.css` の `html,body` を `height:100vh; position:relative`、
+  全画面の層 (`#ov`・`#gl`・`#frame`・`#titleScr`・`#sheet` など) を `fixed` → `absolute`。`app.js` の `resize()` は
+  画面の大きさを `innerWidth/innerHeight` でなく `document.body` から取る (落とし穴の表「ホーム画面から開くと下に帯」)
+- `.github/workflows/pages.yml` は「上げる job と公開する job を分ける」形 (VS水匠 と同じ)。
+  雛形の 1 job の形は、はじめての main で「github-pages が見つからない」で落ちた
 
 <!-- ここまで -->
 
