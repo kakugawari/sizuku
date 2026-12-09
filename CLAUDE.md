@@ -13,10 +13,18 @@ Claude のチャットで作ったアーティファクト「しずくオセロ�
 - 水面は WebGL2 の流体 (駒花火の水墨画エンジンを流用)。音は Web Audio で合成
 - 設定は localStorage (`shizuku-th` 盤・`shizuku-rule` ルール・`shizuku-snd` 音・`shizuku-mode`)
 - `window.__app` からテストが中をのぞく (`state()`・`cell(i)`・`moves(p)`・`board()`)
-- ホーム画面用: `manifest.json`・`sw.js` (中身を変えたら `CACHE` の番号を上げる。今は `shizuku-v2`)・
+- ホーム画面用: `manifest.json`・`sw.js` (中身を変えたら `CACHE` の番号を上げる。今は `shizuku-v3`)・
   `icon.svg` と同じ絵の `apple-touch-icon.png` (180)・`icon-192.png`・`icon-512.png`。
   `icon.svg` を描き替えたら `node make-icon.js apple-touch-icon.png:180 icon-192.png:192 icon-512.png:512`
-- 雛形の `core.js` / `core.test.js` は使わないので消した (オセロの決まりは app.js の中にある)
+- オセロの決まり・コンピュータ・毎日の一問・段位は `core.js` (DOM を触らない。`core.test.js` で見ている)。`app.js` は `window.ShizukuCore` を使う
+- **強さ** (2026-12): 設定の「強さ」(`shizuku-lv`)。やさしい = 1 手先 + 大きな迷い / ふつう = 4 手先・空き 10 から読み切り (取り込んだときの強さ) /
+  つよい = 5 手先・空き 12 から読み切り。node で 20 局ずつ (先後入れかえ) 測って、ふつうは やさしいに 20 勝 0 敗、つよいは ふつうに 18 勝 2 敗。
+  1 手の時間は ここの機械で いちばん長くて ふつう 111ms・つよい 476ms (6 手先・空き 14 は 2.4 秒かかったので やめた)。みずうらない の答えは いつも ふつう 以上で読む
+- **記録と段位** (2026-12): コンピュータと 対局したときだけ `shizuku-rec` に 強さごとの 勝ち負けと 点 (勝つと やさしい 1・ふつう 3・つよい 6)。
+  段位は 点で きまる (しずく 0・せせらぎ 5・おがわ 15・かわ 35・みずうみ 70・うみ 120・おおうみ 200。点は へらない)。タイトルと おわりの 画面に 出る
+- **今日の一問** (2026-12): タイトルの「今日の一問」。日付から 決まった盤 (`makePuzzle`): 黒の番・空き 10 マス・**はじめに 勝てる手が ちょうど 1 つ**。
+  作るときに 全部の手を 読み切って 確かめてから 出す (答えから 作るので 必ず 解ける)。相手は つよい (この空きなら 読み切り = 最善)。ルールは いつも ふつう、みずうらない は 使えない。
+  勝ちきると その日は クリア (`shizuku-daily`。つづけた日数も 出る)。作るのに ここで 最大 1.7 秒 かかるので、**裏の糸 (Worker で core.js を読む) で作り**、その日の ぶんは `shizuku-puz` に 覚える。タイトルを 開いて 1.5 秒で 先に 作りはじめる
 - アーティファクトを取り込み直したら付け直すもの: `styles.css` の `html,body` を `height:100vh; position:relative`、
   全画面の層 (`#ov`・`#gl`・`#frame`・`#titleScr`・`#sheet` など) を `fixed` → `absolute`。`app.js` の `resize()` は
   画面の大きさを `innerWidth/innerHeight` でなく `document.body` から取る (落とし穴の表「ホーム画面から開くと下に帯」)

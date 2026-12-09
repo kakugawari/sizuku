@@ -27,9 +27,11 @@
   <p class="en">WATER REVERSI</p>
   <h1>しずく</h1>
   <p class="tag">水に溶ける、白と黒。</p>
+  <p class="rank" id="tRank"></p>
   <div id="tCard"></div>
   <div class="tBtns">
     <button class="tMain" id="tCpu">はじめる</button>
+    <button class="tSub" id="tDaily">今日の一問</button>
     <button class="tSub" id="tPvp">ふたりで対戦</button>
     <div class="tLinks"><button id="tHow">あそびかた</button><span aria-hidden="true">・</span><button id="tSet">設定</button></div>
   </div>
@@ -57,6 +59,8 @@
     <h2>設定</h2>
     <div class="srow"><span>盤</span>
       <div class="seg" id="segTheme"><button data-v="sumi" class="on">水墨</button><button data-v="green">みどり</button><button data-v="cafe">カフェオレ</button></div></div>
+    <div class="srow"><span>強さ</span>
+      <div class="seg" id="segLv"><button data-v="easy">やさしい</button><button data-v="normal" class="on">ふつう</button><button data-v="hard">つよい</button></div></div>
     <div class="srow"><span>ルール</span>
       <div class="seg" id="segRule"><button data-v="normal" class="on">ふつう</button><button data-v="mix">まぜまぜ</button></div></div>
     <div class="srow"><span>音</span>
@@ -68,6 +72,8 @@
     <p>黒と白のしずくを、かわりばんこに盤へ落とします。相手の色を<b>はさむ</b>と、そのしずくは自分の色に溶けかわります。最後に多い色の勝ち。</p>
     <p>同じ色がたてよこに並ぶと、<b>溶けあって</b>ひとつになります。</p>
     <p>盤はなぞると<b>かき混ぜ</b>られます。自分の番にしっかり混ぜると「みずうらない」。水がうずを巻いて、いい手をそっと教えてくれます(1局3回)。</p>
+    <p><b>今日の一問</b>は、毎日かわる 終盤の問題です。黒で はじめに 勝てる手は ひとつだけ。強いコンピュータを 相手に 最後まで 勝ちきれば クリア。</p>
+    <p>コンピュータに勝つと<b>段位</b>が すすみます (つよいほど たくさん)。しずく → せせらぎ → おがわ → かわ → みずうみ → うみ → おおうみ。</p>
     <p><b>まぜまぜ</b>(設定のルール)では、はさんだマスに自分の色が6割だけ流れこみます。多い色がそのマスの持ち主。勝負は盤ぜんぶのインクの割合で決まります。</p>
   </div>
   <button class="btn wide" id="bClose">とじる</button>
@@ -75,10 +81,12 @@
 
 <div id="result" aria-live="polite" class="vh"></div>
 <div id="endBtns">
+  <p id="endRec"></p>
   <button class="again" id="bAgain">もう一局</button>
   <button class="toT" id="bToT">タイトルへ</button>
 </div>
 
+<script src="./core.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

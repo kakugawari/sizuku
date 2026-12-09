@@ -348,67 +348,51 @@ addEventListener('resize',()=>{ resize(); });
 const cx=i=>bx+(i%8+.5)*cs, cy=i=>by+(((i/8)|0)+.5)*cs;
 const U=x=>(x-bx)/bs, V=y=>1-(y-by)/bs;
 
-/* ================= オセロのルール ================= */
-const DIRS=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
-/* 盤の値:-1 は空き、それ以外は「黒の割合」(0〜1)。ふつうのオセロは 0 か 1 だけ。
-   まぜまぜでは、はさんだマスに自分の色が MIX(6割)ぶん流れこみ、多い方の色がそのマスの持ち主になる */
+/* ================= オセロのルール (core.js) ================= */
+const C=window.ShizukuCore;
 let MIX=1, rule='normal';
-const own=v=> v<0?0:(v>.5?1:2);
-const shareOf=(p,v)=> p===1?v:1-v;
-function flipLines(b,p,i){
-  if(b[i]>=0) return null;
-  const x0=i%8, y0=(i/8)|0, o=3-p, out=[];
-  for(const [dx,dy] of DIRS){
-    let x=x0+dx, y=y0+dy; const line=[];
-    while(x>=0&&x<8&&y>=0&&y<8&&own(b[y*8+x])===o){ line.push(y*8+x); x+=dx; y+=dy; }
-    if(line.length && x>=0&&x<8&&y>=0&&y<8&&own(b[y*8+x])===p) out.push({dx,dy,line});
-  }
-  return out.length?out:null;
-}
-function moves(b,p){ const m=[]; for(let i=0;i<64;i++) if(b[i]<0&&flipLines(b,p,i)) m.push(i); return m; }
-function apply(b,p,i){
-  const n=b.slice(), L=flipLines(b,p,i); n[i]=p===1?1:0;
-  for(const l of L) for(const j of l.line){ const sp=shareOf(p,n[j]), s2=sp+(1-sp)*MIX; n[j]=p===1?s2:1-s2; }
-  return n;
-}
-function count(b){ let k=0,w=0; for(const v of b){ if(v<0) continue; k+=v; w+=1-v; } return [k,w]; }
+const own=C.own, shareOf=C.shareOf, flipLines=C.flipLines, moves=C.moves, count=C.count;
+const apply=(b,p,i)=>C.apply(b,p,i,MIX);
+/* コンピュータの強さ (やさしい / ふつう / つよい)。みずうらない と 毎日の一問の相手は いつも「ふつう」以上 */
+let lv='normal';
+try{ const v=localStorage.getItem('shizuku-lv'); if(C.LEVELS[v]) lv=v; }catch(e){}
+const cpuMove=(b,p,l)=>C.cpuMove(b,p,l||lv,MIX);
 
-/* --- コンピュータ:位置の重み+打てる手の数、終盤は読み切り --- */
-const WT=[100,-25,10,5,5,10,-25,100,-25,-45,-2,-2,-2,-2,-45,-25,10,-2,2,1,1,2,-2,10,5,-2,1,0,0,1,-2,5,
-          5,-2,1,0,0,1,-2,5,10,-2,2,1,1,2,-2,10,-25,-45,-2,-2,-2,-2,-45,-25,100,-25,10,5,5,10,-25,100];
-const CORN=[[0,1,8,9],[7,6,15,14],[56,57,48,49],[63,62,55,54]];
-function evaluate(b,p){
-  const o=3-p; let s=0;
-  const w=WT.slice();
-  for(const [c,a,bb,d] of CORN) if(b[c]>=0){ w[a]=w[bb]=w[d]=8; }
-  for(let i=0;i<64;i++) if(b[i]>=0) s+=w[i]*(2*shareOf(p,b[i])-1);
-  s+=(moves(b,p).length-moves(b,o).length)*6;
-  return s;
+/* 記録と段位 (コンピュータと対局したときだけ)。点は へらない */
+function loadRec(){ let r=null; try{ r=JSON.parse(localStorage.getItem('shizuku-rec')||'null'); }catch(e){}
+  r=r&&typeof r==='object'?r:{}; r.pts=r.pts||0; for(const k in C.LEVELS) r[k]=Object.assign({w:0,l:0,d:0},r[k]||{}); return r; }
+let REC=loadRec();
+function saveRec(){ try{ localStorage.setItem('shizuku-rec',JSON.stringify(REC)); }catch(e){} }
+/* 毎日の一問。記録は 解いた日の一覧と れんぞく日数 */
+function loadDaily(){ let d=null; try{ d=JSON.parse(localStorage.getItem('shizuku-daily')||'null'); }catch(e){}
+  d=d&&typeof d==='object'?d:{}; d.done=d.done||{}; return d; }
+let DAILY=loadDaily(), PUZ=null;
+function saveDaily(){ try{ localStorage.setItem('shizuku-daily',JSON.stringify(DAILY)); }catch(e){} }
+function dailyStreak(){ let n=0; const d=new Date(); if(!DAILY.done[C.dateKey(d)]) d.setDate(d.getDate()-1);
+  while(DAILY.done[C.dateKey(d)]){ n++; d.setDate(d.getDate()-1); } return n; }
+/* 問題づくりは 読み切りを なんども するので 1〜2 秒 かかることがある。画面を止めないよう 裏の糸 (Worker) で作り、
+   その日の ぶんは 覚えておく。タイトルを 開いたときに 先に 作りはじめる */
+let puzWait=null;
+function cachedPuzzle(k){ try{ const c=JSON.parse(localStorage.getItem('shizuku-puz')||'null'); if(c&&c.date===k&&Array.isArray(c.board)&&c.board.length===64) return c; }catch(e){} return null; }
+function getPuzzle(){
+  const k=C.dateKey(); if(PUZ&&PUZ.date===k) return Promise.resolve(PUZ);
+  const c=cachedPuzzle(k); if(c){ PUZ=c; return Promise.resolve(PUZ); }
+  if(puzWait&&puzWait.k===k) return puzWait.p;
+  const keep=P=>{ PUZ=P; try{ localStorage.setItem('shizuku-puz',JSON.stringify({date:P.date,board:P.board,answer:P.answer})); }catch(e){} return P; };
+  const p=new Promise(res=>{
+    let w=null; try{ w=new Worker('./core.js'); }catch(e){}
+    if(!w){ setTimeout(()=>res(keep(C.makePuzzle(k))),30); return; }
+    w.onmessage=e=>{ w.terminate(); res(keep(e.data||C.makePuzzle(k))); };
+    w.onerror=()=>{ w.terminate(); res(keep(C.makePuzzle(k))); };
+    w.postMessage(k);
+  });
+  puzWait={k,p}; return p;
 }
-function negamax(b,p,depth,a,bt,exact,passed){
-  const ms=moves(b,p);
-  if(depth===0&&!exact) return evaluate(b,p);
-  if(!ms.length){
-    if(passed){ const [k,w]=count(b); const d=(p===1?k-w:w-k); return d*1000; }
-    return -negamax(b,3-p,depth,-bt,-a,exact,true);
-  }
-  ms.sort((x,y)=>WT[y]-WT[x]);
-  let best=-1e9;
-  for(const m of ms){
-    const v=-negamax(apply(b,p,m),3-p,Math.max(0,depth-1),-bt,-a,exact,false);
-    if(v>best) best=v; if(v>a) a=v; if(a>=bt) break;
-  }
-  return best;
-}
-function cpuMove(b,p){
-  const ms=moves(b,p), empt=b.filter(v=>v<0).length, exact=empt<=10;
-  let best=ms[0], bv=-1e9;
-  ms.sort((x,y)=>WT[y]-WT[x]);
-  for(const m of ms){
-    const v=-negamax(apply(b,p,m),3-p,exact?99:4,-1e9,1e9,exact,false)+Math.random()*.5;
-    if(v>bv){ bv=v; best=m; }
-  }
-  return best;
+function updateTitleRec(){
+  const r=C.rankOf(REC.pts), tot=Object.keys(C.LEVELS).reduce((a,k)=>a+REC[k].w,0);
+  $('tRank').textContent='段位 '+r.n+(tot?'　'+tot+'勝':'');
+  const done=!!DAILY.done[C.dateKey()], st=dailyStreak();
+  $('tDaily').textContent=(done?'今日の一問 ✓':'今日の一問')+(st>1?'　'+st+'日つづけて':'');
 }
 
 /* ================= 状態 ================= */
@@ -429,11 +413,11 @@ function soundDivine(){
 }
 function checkDivine(){
   const human=mode==='pvp'||turn===HUMAN;
-  if(busy||over||!human||divined||stirAcc<bs*1.6) return;
+  if(busy||over||!human||divined||mode==='daily'||stirAcc<bs*1.6) return;
   stirAcc=0; divined=true;
   if(urn[turn]<=0){ setSub('みずうらない は つかいきった'); return; }
   urn[turn]--;
-  const m=cpuMove(board,turn);
+  const m=cpuMove(board,turn,lv==='easy'?'normal':lv);
   vortex={i:m,t:0,a:0,w:0}; hintCell=m;
   setSub('水が うずを まいて おしえている…(のこり'+urn[turn]+')');
   soundDivine();
@@ -472,6 +456,7 @@ function updateScore(){
 function setMsg(t){ $('msg').textContent=t; }
 function setSub(t){ $('sub').textContent=t; }
 function turnMsg(){
+  if(mode==='daily'){ setMsg(turn===HUMAN?'今日の一問　黒で 勝ちきろう':'かんがえ中…'); setSub(turn===HUMAN&&!over?'のこり'+board.filter(v=>v<0).length+'マス。はじめに 勝てる手は ひとつだけ':''); return; }
   if(mode==='cpu') setMsg(turn===HUMAN?'あなたの番('+TH.names[0]+')':'かんがえ中…');
   else setMsg(TH.names[turn-1]+'の番');
   const human=mode==='pvp'||turn===HUMAN;
@@ -532,7 +517,7 @@ function nextTurn(p){
   if(moves(board,o).length){ turn=o; }
   else if(moves(board,p).length){
     turn=p; updateScore();
-    setMsg((mode==='cpu'?(o===HUMAN?'あなた':'コンピュータ'):TH.names[o-1])+'は パス');
+    setMsg((mode!=='pvp'?(o===HUMAN?'あなた':'コンピュータ'):TH.names[o-1])+'は パス');
     later(1200,()=>{ busy=false; afterTurn(); });
     return;
   }else{ return finish(); }
@@ -541,9 +526,9 @@ function nextTurn(p){
 function afterTurn(){
   divined=false; stirAcc=0; hintCell=-1;
   updateScore(); turnMsg();
-  if(mode==='cpu'&&turn===CPU){
+  if(mode!=='pvp'&&turn===CPU){
     busy=true;
-    later(450,()=>{ const m=cpuMove(board,CPU); play(m,CPU); });
+    later(450,()=>{ const m=cpuMove(board,CPU,mode==='daily'?'hard':lv); play(m,CPU); });
   }
 }
 /* 終局:墨のにじみがゆっくり止まり(0.8秒)、水面が静まり(1.0秒)、盤が少し明るくなって
@@ -554,9 +539,22 @@ function finish(){
   const [k,w]=count(board), tie=Math.abs(k-w)<1e-6, bw=k>w;
   let who='', big;
   if(tie){ big='引き分け'; endKind='tie'; }
+  else if(mode==='daily'){ big= bw?'正解':'ざんねん'; endKind= bw?'win':'lose'; }
   else if(mode==='cpu'){ big= bw?'勝利':'敗北'; endKind= bw?'win':'lose'; }
   else { who=TH.names[bw?0:1]; big='勝利'; endKind='win'; }
   $('result').textContent=(who?who+'の':'')+big;
+  let note='';
+  if(mode==='cpu'){
+    const r0=C.rankOf(REC.pts), L=C.LEVELS[lv];
+    REC[lv][tie?'d':bw?'w':'l']++; if(bw&&!tie) REC.pts+=L.pt; saveRec();
+    const r1=C.rankOf(REC.pts), R=REC[lv];
+    note=L.name+'　'+R.w+'勝 '+R.l+'敗'+(R.d?' '+R.d+'分':'')+'　・　'+(r1.i>r0.i?'段位が あがった ── '+r1.n:'段位 '+r1.n+(r1.next?'(つぎまで '+r1.next+')':''));
+  }else if(mode==='daily'){
+    if(bw&&!tie&&!DAILY.done[C.dateKey()]){ DAILY.done[C.dateKey()]=1; saveDaily(); }
+    const st=dailyStreak();
+    note= bw&&!tie ? '今日の一問 クリア'+(st>1?'　'+st+'日つづけて':'') : '「もう一局」で 同じ問題に もういちど';
+  }
+  $('endRec').textContent=note;
   if(fluid){
     const c=document.createElement('canvas'); c.width=c.height=512; const g=c.getContext('2d');
     g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
@@ -592,13 +590,24 @@ function stepEnd(dt){
   if(fluid) fluid.setCalm(CALM);
   WTIME+=dt*.001*(1-CALM*.94);
 }
+let gameTok=0;
 function newGame(){
+  gameTok++;
   queue.length=0; drops.length=0; splash.length=0; ripples.length=0;
   board=new Array(64).fill(-1); shown=new Array(64).fill(-1);
   over=false; busy=true; turn=1; lastMove=-1; urn={1:3,2:3}; hintCell=-1; vortex=null; setSub('');
   clearEnd();
   if(fluid){ fluid.setBoard(shown); fluid.setDiss(4); later(650,()=>fluid.setDiss(.45)); }
   updateScore(); setMsg('');
+  if(mode==='daily'){
+    MIX=1; urn={1:0,2:0}; const tok=++gameTok;
+    setMsg('今日の一問を 水に うかべています…');
+    getPuzzle().then(P=>{ if(tok!==gameTok||mode!=='daily'||scene!=='game') return;
+      board=P.board.slice(); shown=P.board.slice(); syncShown();
+      later(600,()=>{ busy=false; afterTurn(); }); });
+    return;
+  }
+  MIX= rule==='mix'?.6:1;
   const init=[[27,2],[28,1],[35,1],[36,2]];
   for(const [i,p] of init) board[i]=p===1?1:0;
   if(MIX<1) setMsg('はさむと 色が まざる。多い色が そのマスの もちぬし');
@@ -647,6 +656,10 @@ function setRule(r){
 }
 try{ setRule(localStorage.getItem('shizuku-rule')==='mix'?'mix':'normal'); }catch(e){ setRule('normal'); }
 document.querySelectorAll('#segRule button').forEach(b=>b.addEventListener('click',()=>{ setRule(b.dataset.v); if(scene==='game') newGame(); }));
+function setLv(v){ lv=v; try{localStorage.setItem('shizuku-lv',v);}catch(e){}
+  document.querySelectorAll('#segLv button').forEach(x=>x.classList.toggle('on',x.dataset.v===v)); }
+setLv(lv);
+document.querySelectorAll('#segLv button').forEach(b=>b.addEventListener('click',()=>{ const ch=b.dataset.v!==lv; setLv(b.dataset.v); if(ch&&scene==='game'&&mode==='cpu') newGame(); }));
 function setTheme(k){
   thKey=k; TH=THEMES[k]; document.body.dataset.th=k;
   try{localStorage.setItem('shizuku-th',k);}catch(e){}
@@ -701,12 +714,14 @@ function toTitle(){
   clearEnd();
   board=new Array(64).fill(-1); shown=new Array(64).fill(-1);
   if(fluid){ fluid.setBoard(shown); fluid.setDiss(.12); }
-  tTimer=700; resize();
+  tTimer=700; MIX= rule==='mix'?.6:1; updateTitleRec(); resize();
+  setTimeout(()=>{ getPuzzle().catch(()=>{}); },1500);
 }
 function openSheet(p){ $('sheet').dataset.p=p; $('sheet').classList.remove('hide'); $('sheetBg').classList.remove('hide'); }
 function closeSheet(){ $('sheet').classList.add('hide'); $('sheetBg').classList.add('hide'); }
 $('tCpu').addEventListener('click',()=>startGame('cpu'));
 $('tPvp').addEventListener('click',()=>startGame('pvp'));
+$('tDaily').addEventListener('click',()=>startGame('daily'));
 $('tHow').addEventListener('click',()=>openSheet('how'));
 $('tSet').addEventListener('click',()=>openSheet('set'));
 $('bMenu').addEventListener('click',()=>openSheet('set'));
@@ -913,7 +928,12 @@ window.__app={
   state:()=>({scene,mode,rule,theme:thKey,turn,busy,over,board:board.slice(),shown:shown.slice(),fluid:!!fluid,drops:drops.length}),
   cell:i=>({x:cx(i),y:cy(i)}),
   moves:p=>moves(board,p),
-  board:()=>({bx,by,bs,cs})
+  board:()=>({bx,by,bs,cs}),
+  rec:()=>JSON.parse(JSON.stringify(REC)),
+  daily:()=>({puz:PUZ,done:DAILY.done,streak:dailyStreak()}),
+  lv:()=>lv,
+  play:i=>play(i,turn),
+  endWith:b=>{ queue.length=0; board=b.slice(); shown=b.slice(); syncShown(); finish(); }
 };
 })();
 
