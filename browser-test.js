@@ -287,6 +287,12 @@ async function run() {
       ok(apple.endsWith('.png'), `ホーム画面用アイコンが PNG (${apple})`);
       const res = await desk.request.get(URL + apple.replace('./', ''));
       ok(res.ok(), `${apple} が配信される`);
+      // 角が 透けたり 白く抜けたりしていない (iOS が角を丸めるので、PNG は 四角く 塗りきる)。
+      // icon.svg の 最初の rect が 地で ないと、make-icon.js が 角を 四角に できない (アイコンを 作り直したときに 踏んだ)
+      const corner = await desk.evaluate(async (src) => { const im = new Image(); im.src = src; await im.decode();
+        const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        return [[1, 1], [im.width - 2, 1], [1, im.height - 2], [im.width - 2, im.height - 2]].map(([x, y]) => [...g.getImageData(x, y, 1, 1).data]); }, apple);
+      ok(corner.every((p) => p[3] === 255 && p[0] + p[1] + p[2] < 300), `ホーム画面用アイコンの 角まで 地の色で 塗ってある (${JSON.stringify(corner[0])})`);
     }
 
     // ------------------------------------------------ 更新とオフライン (sw.js があれば)
