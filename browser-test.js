@@ -234,6 +234,41 @@ async function run() {
     await plus.waitForFunction(() => { const s = window.__app.state(); return s.scene === 'game' && s.mode === 'daily' && !s.busy && s.turn === 1; }, null, { timeout: 10000 });
     const d0 = await plus.evaluate(() => { const s = window.__app.state(), d = window.__app.daily(); return { empty: s.board.filter((v) => v < 0).length, same: s.board.join() === d.puz.board.join(), sub: document.getElementById('sub').textContent }; });
     ok(d0.empty === 10 && d0.same && /勝てる手は ひとつだけ/.test(d0.sub), `今日の一問は 空き 10 マスの 盤から はじまる (${d0.sub})`);
+    // まちがえて 負けると「答えを みる」が出る。押すと 問題の 盤に もどって、勝てる 1 手に 光の輪
+    const playDaily = async (best) => {
+      for (let k = 0; k < 120; k++) {
+        const st = await plus.evaluate(() => { const s = window.__app.state(); return { over: s.over, busy: s.busy, turn: s.turn }; });
+        if (st.over) break;
+        if (!st.busy && st.turn === 1) {
+          const mv = await plus.evaluate((best) => { const C = window.ShizukuCore, b = window.__app.state().board; let bv = best ? -1e9 : 1e9, m = -1;
+            for (const i of C.moves(b, 1)) { const v = -C.solve(C.apply(b, 1, i), 2); if (best ? v > bv : v < bv) { bv = v; m = i; } } return { m, ...window.__app.cell(m) }; }, best);
+          await plus.touchscreen.tap(mv.x, mv.y);
+        }
+        await plus.waitForTimeout(500);
+      }
+      await plus.waitForFunction(() => document.getElementById('endBtns').classList.contains('on'), null, { timeout: 8000 }).catch(() => {});
+    };
+    await playDaily(false);
+    const l0 = await plus.evaluate(() => ({ res: document.getElementById('result').textContent, ans: !document.getElementById('bAns').hidden, done: Object.keys(window.__app.daily().done).length }));
+    ok(l0.res === 'ざんねん' && l0.ans && l0.done === 0, `まちがえると「ざんねん」で、「答えを みる」が 出る (${JSON.stringify(l0)})`);
+    // おわりの ボタンが 下の 字 (「おしまい」) に 重ならない (ボタンを 足したら「タイトルへ」が 重なった)
+    const ov2 = await plus.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r('#bToT'), m = r('#msg'); return { btn: Math.round(Math.max(a.bottom, r('#bAns').bottom)), msg: Math.round(m.top) }; });
+    ok(ov2.btn <= ov2.msg, `おわりの ボタンが 下の 字に 重ならない (ボタンの下 ${ov2.btn} / 字の上 ${ov2.msg})`);
+    await plus.locator('#bAns').tap();
+    await plus.waitForTimeout(600);
+    const l1 = await plus.evaluate(() => { const s = window.__app.state(), d = window.__app.daily(), h = window.__app.hint();
+      return { same: s.board.join() === d.puz.board.join(), cell: h.cell, answer: d.puz.answer, msg: document.getElementById('msg').textContent, empty: s.board[d.puz.answer] < 0 }; });
+    ok(l1.same && l1.cell === l1.answer && l1.empty && /勝てる手は ここ/.test(l1.msg), `「答えを みる」で 問題の 盤に もどり、勝てる 1 手 (${l1.answer}) に 光の輪`);
+    // 光の輪が ほんとうに 描かれているか: 答えの マスの まわりに 明るい 画素が ある (ほかの 空きマスより 明るい)
+    const glow = await plus.evaluate(() => { const C = window.ShizukuCore, b = window.__app.state().board, ans = window.__app.daily().puz.answer, ov = document.getElementById('ov'), g = ov.getContext('2d'), sx = ov.width / ov.clientWidth;
+      const lum = (i) => { const c = window.__app.cell(i), r = window.__app.board().cs * .38 * sx; let m = 0;
+        for (let a = 0; a < 6.28; a += .2) { const d = g.getImageData(Math.round(c.x * sx + Math.cos(a) * r), Math.round(c.y * sx + Math.sin(a) * r), 1, 1).data; m = Math.max(m, d[3]); } return m; };
+      const other = C.moves(b, 1).filter((i) => i !== ans).map(lum); return { ans: lum(ans), other: Math.max(0, ...other) }; });
+    ok(glow.ans > 100 && glow.ans > glow.other, `答えの マスにだけ 光の輪が 描かれている (答え ${glow.ans} / ほか ${glow.other})`);
+    await plus.waitForFunction(() => document.getElementById('endBtns').classList.contains('on'), null, { timeout: 5000 }).catch(() => {});
+    await plus.locator('#bAgain').tap();
+    await plus.waitForFunction(() => { const s = window.__app.state(); return s.mode === 'daily' && !s.busy && s.turn === 1 && !s.over; }, null, { timeout: 10000 });
+    ok(await plus.evaluate(() => window.__app.hint().cell === -1 && !window.__app.hint().showAns), '「もう一局」で 光の輪は 消えて、同じ 問題を はじめから');
     for (let k = 0; k < 120; k++) {
       const st = await plus.evaluate(() => { const s = window.__app.state(); return { over: s.over, busy: s.busy, turn: s.turn }; });
       if (st.over) break;

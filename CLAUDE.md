@@ -13,7 +13,7 @@ Claude のチャットで作ったアーティファクト「しずくオセロ�
 - 水面は WebGL2 の流体 (駒花火の水墨画エンジンを流用)。音は Web Audio で合成
 - 設定は localStorage (`shizuku-th` 盤・`shizuku-rule` ルール・`shizuku-snd` 音・`shizuku-mode`)
 - `window.__app` からテストが中をのぞく (`state()`・`cell(i)`・`moves(p)`・`board()`)
-- ホーム画面用: `manifest.json`・`sw.js` (中身を変えたら `CACHE` の番号を上げる。今は `shizuku-v4`)・
+- ホーム画面用: `manifest.json`・`sw.js` (中身を変えたら `CACHE` の番号を上げる。今は `shizuku-v5`)・
   `icon.svg` と同じ絵の `apple-touch-icon.png` (180)・`icon-192.png`・`icon-512.png`。
   `icon.svg` を描き替えたら `node make-icon.js apple-touch-icon.png:180 icon-192.png:192 icon-512.png:512`
 - **アイコン** (2026-12「プレイ画面中の水オセロの雰囲気で」と言われて作り直した): ゲームを動かして、水墨の盤で 4 手 打ったところの
@@ -29,6 +29,10 @@ Claude のチャットで作ったアーティファクト「しずくオセロ�
 - **今日の一問** (2026-12): タイトルの「今日の一問」。日付から 決まった盤 (`makePuzzle`): 黒の番・空き 10 マス・**はじめに 勝てる手が ちょうど 1 つ**。
   作るときに 全部の手を 読み切って 確かめてから 出す (答えから 作るので 必ず 解ける)。相手は つよい (この空きなら 読み切り = 最善)。ルールは いつも ふつう、みずうらない は 使えない。
   勝ちきると その日は クリア (`shizuku-daily`。つづけた日数も 出る)。作るのに ここで 最大 1.7 秒 かかるので、**裏の糸 (Worker で core.js を読む) で作り**、その日の ぶんは `shizuku-puz` に 覚える。タイトルを 開いて 1.5 秒で 先に 作りはじめる
+- **今日の一問の 答え合わせ** (2026-12): おわりの 画面に「答えを みる」(`#bAns`。今日の一問の ときだけ)。押すと 問題の 盤に もどり、
+  はじめに 勝てる 1 手に みずうらない と 同じ 水の渦と 光の輪 (`showAnswer`)。光の輪は ふだん 操作できる とき (`!busy`) だけ 描くので、
+  答えを 見せている あいだ (`showAns`) も 描くように した (外すと 見張りが 落ちることを 確かめた)。「もう一局」で 同じ問題を はじめから。
+  ボタンが ふえて「タイトルへ」が 下の 字に 重なったので、「答えを みる」と「タイトルへ」は 横に ならべた
 - アーティファクトを取り込み直したら付け直すもの: `styles.css` の `html,body` を `height:100vh; position:relative`、
   全画面の層 (`#ov`・`#gl`・`#frame`・`#titleScr`・`#sheet` など) を `fixed` → `absolute`。`app.js` の `resize()` は
   画面の大きさを `innerWidth/innerHeight` でなく `document.body` から取る (落とし穴の表「ホーム画面から開くと下に帯」)

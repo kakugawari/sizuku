@@ -401,7 +401,7 @@ let shown=new Array(64).fill(-1);   // 見えている盤(しずくが落ちて�
 let turn=1, mode='cpu', busy=true, over=false, lastMove=-1;
 const HUMAN=1, CPU=2;
 /* みずうらない:自分の番に盤をしっかりかき混ぜると、水がうずを巻いて「いい手」のマスを教えてくれる。1局3回まで */
-let urn={1:3,2:3}, stirAcc=0, divined=false, vortex=null, hintCell=-1;
+let urn={1:3,2:3}, stirAcc=0, divined=false, vortex=null, hintCell=-1, showAns=false;
 function soundDivine(){
   if(!AC||!soundOn) return;
   const t=AC.currentTime;
@@ -552,9 +552,10 @@ function finish(){
   }else if(mode==='daily'){
     if(bw&&!tie&&!DAILY.done[C.dateKey()]){ DAILY.done[C.dateKey()]=1; saveDaily(); }
     const st=dailyStreak();
-    note= bw&&!tie ? '今日の一問 クリア'+(st>1?'　'+st+'日つづけて':'') : '「もう一局」で 同じ問題に もういちど';
+    note= bw&&!tie ? '今日の一問 クリア'+(st>1?'　'+st+'日つづけて':'') : '「答えを みる」か、「もう一局」で もういちど';
   }
   $('endRec').textContent=note;
+  $('bAns').hidden= mode!=='daily';
   if(fluid){
     const c=document.createElement('canvas'); c.width=c.height=512; const g=c.getContext('2d');
     g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
@@ -592,7 +593,7 @@ function stepEnd(dt){
 }
 let gameTok=0;
 function newGame(){
-  gameTok++;
+  gameTok++; showAns=false;
   queue.length=0; drops.length=0; splash.length=0; ripples.length=0;
   board=new Array(64).fill(-1); shown=new Array(64).fill(-1);
   over=false; busy=true; turn=1; lastMove=-1; urn={1:3,2:3}; hintCell=-1; vortex=null; setSub('');
@@ -669,6 +670,19 @@ function setTheme(k){
 document.querySelectorAll('#segTheme button').forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.v)));
 setTheme(thKey);
 $('bAgain').addEventListener('click',newGame);
+/* 今日の一問の 答え合わせ: 問題の 盤に もどし、はじめに 勝てる 1 手を みずうらない と 同じ 水の渦と 光の輪で しめす */
+function showAnswer(){
+  if(mode!=='daily'||!PUZ) return;
+  clearEnd(); queue.length=0; drops.length=0;
+  board=PUZ.board.slice(); shown=PUZ.board.slice(); syncShown();
+  turn=1; over=true; busy=true; lastMove=-1; showAns=true;
+  hintCell=PUZ.answer; vortex={i:PUZ.answer,t:0,a:0,w:0};
+  setMsg('はじめに 勝てる手は ここ'); setSub('「もう一局」で ためしてみよう');
+  if(AC) soundDivine();
+  $('bAns').hidden=true; $('endRec').textContent='';
+  later(1400,()=>$('endBtns').classList.add('on'));
+}
+$('bAns').addEventListener('click',showAnswer);
 $('bToT').addEventListener('click',toTitle);
 document.querySelectorAll('#segSnd button').forEach(b=>{
   b.classList.toggle('on',(b.dataset.v==='on')===soundOn);
@@ -710,7 +724,7 @@ function startGame(m){
 }
 function toTitle(){
   scene='title'; document.body.dataset.scene='title';
-  queue.length=0; drops.length=0; splash.length=0; busy=true; over=true; vortex=null; hintCell=-1; lastMove=-1;
+  queue.length=0; drops.length=0; splash.length=0; busy=true; over=true; vortex=null; hintCell=-1; lastMove=-1; showAns=false;
   clearEnd();
   board=new Array(64).fill(-1); shown=new Array(64).fill(-1);
   if(fluid){ fluid.setBoard(shown); fluid.setDiss(.12); }
@@ -872,7 +886,7 @@ function draw(t){
       ctx.beginPath(); ctx.arc(cx(i),cy(i),r,0,7); ctx.fill(); ctx.stroke(); }
   }
   // みずうらないが指すマス:水面にやわらかな光の輪
-  if(hintCell>=0&&!busy){
+  if(hintCell>=0&&(!busy||showAns)){
     const pl=.5+.5*Math.sin(t*.005), hx=cx(hintCell), hy=cy(hintCell);
     ctx.save();
     ctx.strokeStyle='rgba(20,30,30,.35)'; ctx.lineWidth=4.5;
@@ -933,6 +947,7 @@ window.__app={
   daily:()=>({puz:PUZ,done:DAILY.done,streak:dailyStreak()}),
   lv:()=>lv,
   play:i=>play(i,turn),
+  hint:()=>({cell:hintCell,showAns}),
   endWith:b=>{ queue.length=0; board=b.slice(); shown=b.slice(); syncShown(); finish(); }
 };
 })();

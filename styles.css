@@ -109,6 +109,7 @@ button:focus-visible{outline:2px solid var(--verm);outline-offset:2px}
 #endBtns.on{opacity:1}
 #endRec{margin:0 0 10px;font-size:13px;letter-spacing:.14em;opacity:.7;text-align:center;padding:0 16px;min-height:1.3em}
 #endBtns.on button{pointer-events:auto}
+.endLinks{display:flex;justify-content:center;gap:4px}
 body.ended #msg{opacity:.35}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .again{appearance:none;border:0;cursor:pointer;width:76px;height:76px;border-radius:50%;font-family:inherit;font-size:13px;letter-spacing:.12em;
