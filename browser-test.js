@@ -153,7 +153,7 @@ async function run() {
     // タイトルの盤とボタンが画面に収まっている
     const tfit = await plus.evaluate(() => {
       const r = (id) => document.getElementById(id).getBoundingClientRect();
-      return { card: r('tCard'), pvp: r('tPvp'), h: innerHeight };
+      return { card: r('tCard'), pvp: document.querySelector('.tLinks').getBoundingClientRect(), h: innerHeight };
     });
     ok(tfit.card.width > 200 && tfit.pvp.bottom <= tfit.h,
       `タイトルの盤とボタンが画面に収まる (盤 ${Math.round(tfit.card.width)}px・ボタンの下 ${Math.round(tfit.pvp.bottom)}/${tfit.h})`);
@@ -206,6 +206,50 @@ async function run() {
     // タイトルへもどる
     await plus.locator('#bBack').tap();
     ok(await plus.evaluate(() => window.__app.state().scene === 'title'), '← でタイトルへもどれる');
+    // 段位と 今日の一問 がタイトルに出る
+    const t1 = await plus.evaluate(() => ({ rank: document.getElementById('tRank').textContent, daily: document.getElementById('tDaily').textContent }));
+    ok(t1.rank.startsWith('段位 しずく') && t1.daily.startsWith('今日の一問'), `タイトルに 段位 と 今日の一問 が出る (${t1.rank} / ${t1.daily})`);
+
+    // 強さを えらぶと 覚えている
+    await plus.locator('#tSet').tap();
+    await plus.locator('#segLv button[data-v="hard"]').tap();
+    const lv1 = await plus.evaluate(() => [window.__app.lv(), localStorage.getItem('shizuku-lv')]);
+    await plus.locator('#segLv button[data-v="normal"]').tap();
+    await plus.locator('#bClose').tap();
+    ok(lv1[0] === 'hard' && lv1[1] === 'hard', `設定で 強さを「つよい」に できて 覚えている (${lv1})`);
+
+    // コンピュータに 勝つと 記録と 段位の 点が ふえ、おわりに 出る
+    await plus.locator('#tCpu').tap();
+    await plus.waitForFunction(() => { const s = window.__app.state(); return s.scene === 'game' && !s.busy; }, null, { timeout: 8000 });
+    await plus.evaluate(() => window.__app.endWith(new Array(64).fill(1)));
+    await plus.waitForFunction(() => document.getElementById('endBtns').classList.contains('on'), null, { timeout: 6000 }).catch(() => {});
+    const r1 = await plus.evaluate(() => ({ rec: window.__app.rec(), note: document.getElementById('endRec').textContent }));
+    ok(r1.rec.normal.w === 1 && r1.rec.pts === 3 && /ふつう　1勝 0敗/.test(r1.note) && /段位 しずく\(つぎまで 2\)/.test(r1.note),
+      `勝つと 記録 1 勝・3 点に なり、おわりに 出る (${r1.note})`);
+    await plus.locator('#bToT').tap();
+    ok(await plus.evaluate(() => /1勝/.test(document.getElementById('tRank').textContent)), 'タイトルの 段位の 横に 勝った数が 出る');
+
+    // 今日の一問: 空き 10 マスの 盤で 黒から。正しく 打ちきると クリアで、タイトルに ✓
+    await plus.locator('#tDaily').tap();
+    await plus.waitForFunction(() => { const s = window.__app.state(); return s.scene === 'game' && s.mode === 'daily' && !s.busy && s.turn === 1; }, null, { timeout: 10000 });
+    const d0 = await plus.evaluate(() => { const s = window.__app.state(), d = window.__app.daily(); return { empty: s.board.filter((v) => v < 0).length, same: s.board.join() === d.puz.board.join(), sub: document.getElementById('sub').textContent }; });
+    ok(d0.empty === 10 && d0.same && /勝てる手は ひとつだけ/.test(d0.sub), `今日の一問は 空き 10 マスの 盤から はじまる (${d0.sub})`);
+    for (let k = 0; k < 120; k++) {
+      const st = await plus.evaluate(() => { const s = window.__app.state(); return { over: s.over, busy: s.busy, turn: s.turn }; });
+      if (st.over) break;
+      if (!st.busy && st.turn === 1) {
+        const mv = await plus.evaluate(() => { const C = window.ShizukuCore, b = window.__app.state().board; let best = -1e9, m = -1;
+          for (const i of C.moves(b, 1)) { const v = -C.solve(C.apply(b, 1, i), 2); if (v > best) { best = v; m = i; } } return { m, ...window.__app.cell(m) }; });
+        await plus.touchscreen.tap(mv.x, mv.y);
+      }
+      await plus.waitForTimeout(500);
+    }
+    await plus.waitForFunction(() => document.getElementById('endBtns').classList.contains('on'), null, { timeout: 8000 }).catch(() => {});
+    const d1 = await plus.evaluate(() => ({ res: document.getElementById('result').textContent, note: document.getElementById('endRec').textContent, done: window.__app.daily().done }));
+    ok(d1.res === '正解' && /クリア/.test(d1.note) && Object.keys(d1.done).length === 1, `正しく 打ちきると「正解」で 今日の一問 クリア (${d1.res} / ${d1.note})`);
+    await plus.locator('#bToT').tap();
+    ok(await plus.evaluate(() => /✓/.test(document.getElementById('tDaily').textContent)), 'タイトルの 今日の一問 に ✓ が つく');
+    await plus.screenshot({ path: require('node:path').join(require('node:os').tmpdir(), 'sizuku-title.png') }).catch(() => {});
     await plusCtx.close();
 
     // ホーム画面に追加したときの名前とアイコン
@@ -243,6 +287,12 @@ async function run() {
       ok(apple.endsWith('.png'), `ホーム画面用アイコンが PNG (${apple})`);
       const res = await desk.request.get(URL + apple.replace('./', ''));
       ok(res.ok(), `${apple} が配信される`);
+      // 角が 透けたり 白く抜けたりしていない (iOS が角を丸めるので、PNG は 四角く 塗りきる)。
+      // icon.svg の 最初の rect が 地で ないと、make-icon.js が 角を 四角に できない (アイコンを 作り直したときに 踏んだ)
+      const corner = await desk.evaluate(async (src) => { const im = new Image(); im.src = src; await im.decode();
+        const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        return [[1, 1], [im.width - 2, 1], [1, im.height - 2], [im.width - 2, im.height - 2]].map(([x, y]) => [...g.getImageData(x, y, 1, 1).data]); }, apple);
+      ok(corner.every((p) => p[3] === 255 && p[0] + p[1] + p[2] < 300), `ホーム画面用アイコンの 角まで 地の色で 塗ってある (${JSON.stringify(corner[0])})`);
     }
 
     // ------------------------------------------------ 更新とオフライン (sw.js があれば)

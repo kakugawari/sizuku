@@ -51,7 +51,8 @@ body[data-th=cafe] #gl{border-radius:18px}
 #titleScr .en{font-size:13px;letter-spacing:.32em;opacity:.55;margin:0}
 #titleScr h1{font-size:clamp(44px,14vw,60px);font-weight:500;letter-spacing:.16em;text-indent:.16em;margin:6px 0 4px;line-height:1.1}
 #titleScr .tag{font-size:15px;letter-spacing:.2em;opacity:.65;margin:0}
-#tCard{width:min(100%,384px,calc(100vh - 480px));aspect-ratio:1;margin:auto 0;flex:none}
+#titleScr .rank{font-size:13px;letter-spacing:.24em;opacity:.55;margin:6px 0 0;min-height:1.2em}
+#tCard{width:min(100%,384px,calc(100vh - 560px));aspect-ratio:1;margin:auto 0;flex:none}
 .tBtns{width:min(100%,360px);display:flex;flex-direction:column;gap:12px;align-items:stretch}
 .tBtns button{pointer-events:auto;font-family:inherit;cursor:pointer;border:0}
 .tMain{height:58px;border-radius:999px;font-size:18px;letter-spacing:.3em;text-indent:.3em;color:#f1f2ec;
@@ -106,6 +107,7 @@ button:focus-visible{outline:2px solid var(--verm);outline-offset:2px}
 #endBtns{position:absolute;left:0;right:0;z-index:7;display:flex;flex-direction:column;align-items:center;gap:2px;
   opacity:0;pointer-events:none;transition:opacity .7s}
 #endBtns.on{opacity:1}
+#endRec{margin:0 0 10px;font-size:13px;letter-spacing:.14em;opacity:.7;text-align:center;padding:0 16px;min-height:1.3em}
 #endBtns.on button{pointer-events:auto}
 body.ended #msg{opacity:.35}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
