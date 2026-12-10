@@ -2,7 +2,7 @@
  * 画面 (HTML・CSS・JS) はネット優先: つながっていれば毎回最新を取りにいく (直したのに古い画面が出る、を避ける)。
  * アイコンなど変わらない物はキャッシュ優先。
  * 中身を変えたら CACHE の番号を 1 つ上げる。 */
-const CACHE = 'shizuku-v5';
+const CACHE = 'shizuku-v6';
 const FILES = ['./', './index.html', './styles.css', './core.js', './app.js', './manifest.json',
   './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
