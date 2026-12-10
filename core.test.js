@@ -43,3 +43,36 @@ test('段位は 点で きまり、点が ふえると 下がらない', () => {
 test('日付の鍵は 年-月-日', () => {
   assert.strictEqual(C.dateKey(new Date(2027, 0, 5)), '2027-01-05');
 });
+
+test('にじみ: インクの合計は かわらず、どの マスも 0〜1 に おさまり、空きマスには にじまない', () => {
+  const r = C.rng(11); let b = C.startBoard(), p = 1, pass = 0, changed = 0;
+  while (pass < 2) {
+    const ms = C.moves(b, p); if (!ms.length) { pass++; p = 3 - p; continue; } pass = 0;
+    const m = ms[Math.floor(r() * ms.length)], a = C.flip(b, p, m, .6), n = C.seep(a);
+    const sum = (x) => x.reduce((s, v) => s + (v < 0 ? 0 : v), 0);
+    assert.ok(Math.abs(sum(a) - sum(n)) < 1e-9, 'インクの合計が かわった');
+    for (let i = 0; i < 64; i++) {
+      assert.strictEqual(a[i] < 0, n[i] < 0, '空きマスが かわった');
+      if (n[i] >= 0) assert.ok(n[i] >= -1e-12 && n[i] <= 1 + 1e-12);
+      if (a[i] >= 0 && C.own(a[i]) !== C.own(n[i])) changed++;
+    }
+    assert.deepStrictEqual(C.apply(b, p, m, .6), n, 'apply は はさむ → にじむ の じゅん');
+    b = n; p = 3 - p;
+  }
+  assert.ok(changed >= 10, 'にじみで 持ち主が かわる マスが ある (' + changed + ')');
+});
+
+test('ふつうの ルールでは にじまない (はさんだ だけ)', () => {
+  const b = C.startBoard();
+  assert.deepStrictEqual(C.apply(b, 1, 19, 1), C.flip(b, 1, 19, 1));
+});
+
+test('まぜまぜ でも コンピュータは 打てる手だけを打つ', () => {
+  for (const lv of Object.keys(C.LEVELS)) {
+    const r = C.rng(5); let b = C.startBoard(), p = 1, pass = 0, n = 0;
+    while (n < 16) {
+      const ms = C.moves(b, p); if (!ms.length) { if (++pass > 1) break; p = 3 - p; continue; } pass = 0;
+      const m = C.cpuMove(b, p, lv, .6, r); assert.ok(ms.includes(m), lv); b = C.apply(b, p, m, .6); p = 3 - p; n++;
+    }
+  }
+});

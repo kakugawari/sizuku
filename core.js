@@ -17,11 +17,24 @@ function flipLines(b, p, i) {
   return out.length ? out : null;
 }
 function moves(b, p) { const m = []; for (let i = 0; i < 64; i++) if (b[i] < 0 && flipLines(b, p, i)) m.push(i); return m; }
-function apply(b, p, i, mix = 1) {
+function flip(b, p, i, mix = 1) {
   const n = b.slice(), L = flipLines(b, p, i); n[i] = p === 1 ? 1 : 0;
   for (const l of L) for (const j of l.line) { const sp = shareOf(p, n[j]), s2 = sp + (1 - sp) * mix; n[j] = p === 1 ? s2 : 1 - s2; }
   return n;
 }
+/* にじみ (まぜまぜ だけ): 1 手ごとに、たてよこに となりあう 石どうしが 色を SEEP ぶん わけあう。
+   わけあうだけなので インクの合計 (= 割合の勝負) は かわらない。かわるのは 持ち主 (= 打てる所・はさめる石) */
+let SEEP = .12;
+function seep(b, d = SEEP) {
+  const n = b.slice();
+  for (let i = 0; i < 64; i++) {
+    if (b[i] < 0) continue;
+    if (i % 8 < 7 && b[i + 1] >= 0) { const f = d * (b[i + 1] - b[i]); n[i] += f; n[i + 1] -= f; }
+    if (i < 56 && b[i + 8] >= 0) { const f = d * (b[i + 8] - b[i]); n[i] += f; n[i + 8] -= f; }
+  }
+  return n;
+}
+function apply(b, p, i, mix = 1) { const n = flip(b, p, i, mix); return mix < 1 ? seep(n) : n; }
 function count(b) { let k = 0, w = 0; for (const v of b) { if (v < 0) continue; k += v; w += 1 - v; } return [k, w]; }
 function startBoard() { const b = new Array(64).fill(-1); b[27] = 0; b[28] = 1; b[35] = 1; b[36] = 0; return b; }
 
@@ -59,12 +72,12 @@ const LEVELS = {
   hard:   { name: 'つよい',   depth: 5, exact: 12, noise: .5, pt: 6 }
 };
 function cpuMove(b, p, lv = 'normal', mix = 1, rand = Math.random) {
-  const L = LEVELS[lv] || LEVELS.normal;
+  const L = LEVELS[lv] || LEVELS.normal, depth = L.depth;
   const ms = moves(b, p), empt = b.filter(v => v < 0).length, exact = empt <= L.exact;
   let best = ms[0], bv = -1e9;
   ms.sort((x, y) => WT[y] - WT[x]);
   for (const m of ms) {
-    const v = -negamax(apply(b, p, m, mix), 3 - p, exact ? 99 : L.depth - 1, -1e9, 1e9, exact, false, mix) + rand() * L.noise;
+    const v = -negamax(apply(b, p, m, mix), 3 - p, exact ? 99 : depth - 1, -1e9, 1e9, exact, false, mix) + rand() * L.noise;
     if (v > bv) { bv = v; best = m; }
   }
   return best;
@@ -109,7 +122,7 @@ const RANKS = [
   { n: 'みずうみ', at: 70 }, { n: 'うみ', at: 120 }, { n: 'おおうみ', at: 200 }];
 function rankOf(pts) { let r = 0; RANKS.forEach((x, i) => { if (pts >= x.at) r = i; }); return { i: r, n: RANKS[r].n, next: RANKS[r + 1] ? RANKS[r + 1].at - pts : 0 }; }
 
-const api = { DIRS, own, shareOf, flipLines, moves, apply, count, startBoard, WT, evaluate, negamax, LEVELS, cpuMove, solve,
+const api = { DIRS, own, shareOf, flipLines, moves, flip, seep, setSeep: (d) => { SEEP = d; }, apply, count, startBoard, WT, evaluate, negamax, LEVELS, cpuMove, solve,
   rng, hashStr, PUZ_EMPTY, makePuzzle, dateKey, RANKS, rankOf };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ShizukuCore = api;
 /* 裏の糸 (Worker) として読まれたときは、日付をもらって その日の問題を かえす (画面を止めないため) */

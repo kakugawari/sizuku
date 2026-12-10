@@ -501,7 +501,8 @@ function flipCell(j,p,dx,dy,k,nv){
 function play(i,p){
   const L=flipLines(board,p,i); if(!L) return;
   busy=true; lastMove=-1; hintCell=-1; vortex=null; setSub('');
-  board=apply(board,p,i);
+  // まぜまぜ は「はさむ」と「にじむ」を 分けて 見せる (C.apply は その 2 つを つづけて やる)
+  board= MIX<1 ? C.flip(board,p,i,MIX) : apply(board,p,i);
   dropAt(i,p,()=>{
     lastMove=i;
     let maxLen=0, k=0;
@@ -509,8 +510,24 @@ function play(i,p){
       maxLen=Math.max(maxLen,l.line.length);
       l.line.forEach((j,n)=>{ const kk=k++, nv=board[j]; later(120+n*120,()=>flipCell(j,p,l.dx,l.dy,kk,nv)); });
     }
-    later(120+maxLen*120+260,()=>nextTurn(p));
+    later(120+maxLen*120+260,()=>{ if(MIX<1) seepStep(()=>nextTurn(p)); else nextTurn(p); });
   });
+}
+/* にじみ: となりあう 石どうしが 色を わけあう。持ち主が かわった マスには 水の輪を 出す */
+let seepMarks=[];
+function seepStep(done){
+  const nb=C.seep(board), changed=[];
+  for(let i=0;i<64;i++){ if(board[i]<0) continue;
+    if(own(nb[i])!==own(board[i])) changed.push(i);
+    shown[i]=nb[i]; }
+  board=nb;
+  changed.forEach((j,k)=>{ const x=cx(j), y=cy(j), toW=own(nb[j])===2;
+    if(fluid) fluid.ink(U(x),V(y), toW?-.5:.8, toW?.8:-.5, .0010);
+    ripple(x,y,0); if(k<4) later(k*70,()=>soundFlip(k)); });
+  seepMarks=changed.map(i=>({i,t:performance.now()}));
+  syncShown();
+  if(changed.length) setSub('にじんで '+changed.length+'マスの 色が かわった');
+  later(changed.length?650:120,done);
 }
 function nextTurn(p){
   const o=3-p;
@@ -594,7 +611,7 @@ function stepEnd(dt){
 let gameTok=0;
 function newGame(){
   gameTok++; showAns=false;
-  queue.length=0; drops.length=0; splash.length=0; ripples.length=0;
+  queue.length=0; drops.length=0; splash.length=0; ripples.length=0; seepMarks=[];
   board=new Array(64).fill(-1); shown=new Array(64).fill(-1);
   over=false; busy=true; turn=1; lastMove=-1; urn={1:3,2:3}; hintCell=-1; vortex=null; setSub('');
   clearEnd();
@@ -878,6 +895,12 @@ function draw(t){
       ctx.beginPath(); ctx.arc(cx(i),cy(i),cs*.38,0,7); ctx.fill();
     }
   }
+  // にじみで 持ち主が かわった マス: 1 秒ほど ひろがる 輪
+  if(seepMarks.length){ const now=performance.now(); seepMarks=seepMarks.filter(m=>now-m.t<1100);
+    for(const m of seepMarks){ const a=(now-m.t)/1100, o=own(board[m.i]);
+      ctx.globalAlpha=(1-a)*.9; ctx.strokeStyle=o===1?TH.hintA:TH.hintB; ctx.lineWidth=2.2;
+      ctx.beginPath(); ctx.arc(cx(m.i),cy(m.i),cs*(.2+.25*a),0,7); ctx.stroke(); }
+    ctx.globalAlpha=1; }
   // まぜまぜ:まざったマスの真ん中に、いまの持ち主の色の小さな粒
   if(MIX<1){
     for(let i=0;i<64;i++){ const v=shown[i]; if(v<0||v<.02||v>.98) continue;
@@ -939,6 +962,7 @@ requestAnimationFrame(loop);
 
 /* 自動テストから中身をのぞくための入口 */
 window.__app={
+  seepMarks:()=>seepMarks.length,
   state:()=>({scene,mode,rule,theme:thKey,turn,busy,over,board:board.slice(),shown:shown.slice(),fluid:!!fluid,drops:drops.length}),
   cell:i=>({x:cx(i),y:cy(i)}),
   moves:p=>moves(board,p),

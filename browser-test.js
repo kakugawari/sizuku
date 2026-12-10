@@ -285,6 +285,36 @@ async function run() {
     await plus.locator('#bToT').tap();
     ok(await plus.evaluate(() => /✓/.test(document.getElementById('tDaily').textContent)), 'タイトルの 今日の一問 に ✓ が つく');
     await plus.screenshot({ path: require('node:path').join(require('node:os').tmpdir(), 'sizuku-title.png') }).catch(() => {});
+
+    // まぜまぜ の にじみ: 打つたびに となりの 石と 色を わけあい、持ち主が かわった マスには 輪と 一言
+    await plus.locator('#tSet').tap();
+    await plus.locator('#segRule button[data-v="mix"]').tap();
+    await plus.locator('#bClose').tap();
+    await plus.locator('#tPvp').tap();
+    await plus.waitForFunction(() => { const s = window.__app.state(); return s.scene === 'game' && !s.busy; }, null, { timeout: 8000 });
+    let seepOk = true, seepSeen = null, nMoves = 0;
+    for (let k = 0; k < 24; k++) {
+      const st = await plus.evaluate(() => window.__app.state());
+      if (st.over) break;
+      const ms = await plus.evaluate((p) => window.__app.moves(p), st.turn);
+      const m = ms[(k * 7) % ms.length], c = await plus.evaluate((m) => window.__app.cell(m), m);
+      await plus.touchscreen.tap(c.x, c.y);
+      // にじみの 途中 (はさみ終えた 直後) に 輪と 一言を 見る
+      let marks = 0, sub = '';
+      for (let w = 0; w < 40; w++) { await plus.waitForTimeout(80);
+        const o = await plus.evaluate(() => ({ m: window.__app.seepMarks(), sub: document.getElementById('sub').textContent, busy: window.__app.state().busy }));
+        if (o.m > marks) { marks = o.m; sub = o.sub; } if (!o.busy) break; }
+      const after = await plus.evaluate(() => window.__app.state());
+      const want = await plus.evaluate(([b, p, m]) => window.ShizukuCore.apply(b, p, m, .6), [st.board, st.turn, m]);
+      const changed = await plus.evaluate(([b, p, m]) => { const C = window.ShizukuCore, a = C.flip(b, p, m, .6), n = C.seep(a); let c = 0; for (let i = 0; i < 64; i++) if (a[i] >= 0 && C.own(a[i]) !== C.own(n[i])) c++; return c; }, [st.board, st.turn, m]);
+      const same = after.board.every((v, i) => Math.abs(v - want[i]) < 1e-9) && after.shown.every((v, i) => Math.abs(v - want[i]) < 1e-9);
+      if (!same) seepOk = false;
+      if (changed && !seepSeen) seepSeen = { changed, marks, sub };
+      nMoves++;
+    }
+    ok(seepOk && nMoves >= 10, `まぜまぜ では 打つと はさんで から にじみ、盤と 見た目が どちらも 決まりどおり (${nMoves} 手)`);
+    ok(!!seepSeen && seepSeen.marks === seepSeen.changed && new RegExp('にじんで ' + seepSeen.changed + 'マス').test(seepSeen.sub),
+      `にじみで 持ち主が かわった マスに 輪が 出て、何マス かわったか 出る (${JSON.stringify(seepSeen)})`);
     await plusCtx.close();
 
     // ホーム画面に追加したときの名前とアイコン
